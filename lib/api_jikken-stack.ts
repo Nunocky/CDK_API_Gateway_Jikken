@@ -8,19 +8,12 @@ export class ApiJikkenStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    // Step 1: /api/v1/health 用の Lambda (Python)。
-    // Code.fromAsset はディレクトリをそのまま zip にしてアセットにする(ビルド処理なし)。
-    // 関数ごとにディレクトリを分けると、変更した関数のアセットだけが更新される。
-    const healthFunction = new lambda.Function(this, "HealthFunction", {
-      runtime: lambda.Runtime.PYTHON_3_14,
-      handler: "index.handler", // <ファイル名>.<関数名>
-      code: lambda.Code.fromAsset(path.join(__dirname, "../lambda/health"), {
-        exclude: ["__pycache__"],
-      }),
-    });
+    // Step 1: 各エンドポイント用の Lambda (Python)。
+    const healthFunction = this.pythonFunction("HealthFunction", "health");
+    const helloFunction = this.pythonFunction("HelloFunction", "hello");
 
     // Step 2: REST API。
-    // 既定で Deployment と "prod" ステージが作られ、URL が Output に出る。
+    // deploy: true で Deployment と Stage が作られ、URL が Output に出る。
     const api = new apigateway.RestApi(this, "Api", {
       restApiName: "api-jikken",
       // 既定値は feature flag 次第で変わる(テストでは cdk.json が読まれない)ので明示する。
@@ -29,12 +22,26 @@ export class ApiJikkenStack extends cdk.Stack {
       deployOptions: { stageName: "prod" }, // 既定値
     });
 
-    // リソースツリー: / → /api → /api/v1 → /api/v1/health
+    // リソースツリー: / → /api → /api/v1 → /api/v1/{health,hello}
     const v1 = api.root.addResource("api").addResource("v1");
-    const health = v1.addResource("health");
 
     // LambdaIntegration は既定で Lambda プロキシ統合(AWS_PROXY)。
     // API Gateway から Lambda を呼ぶ権限(AWS::Lambda::Permission)も自動で追加される。
-    health.addMethod("GET", new apigateway.LambdaIntegration(healthFunction));
+    v1.addResource("health").addMethod("GET", new apigateway.LambdaIntegration(healthFunction));
+    v1.addResource("hello").addMethod("GET", new apigateway.LambdaIntegration(helloFunction));
+  }
+
+  // lambda/<dir>/index.py の handler を実行する Python の Lambda を作る。
+  // Code.fromAsset はディレクトリをそのまま zip にしてアセットにする(ビルド処理なし)。
+  // 関数ごとにディレクトリを分けると、変更した関数のアセットだけが更新される。
+  // id は CloudFormation の論理 ID の元になるので、変えるとリソースが作り直される。
+  private pythonFunction(id: string, dir: string): lambda.Function {
+    return new lambda.Function(this, id, {
+      runtime: lambda.Runtime.PYTHON_3_14,
+      handler: "index.handler", // <ファイル名>.<関数名>
+      code: lambda.Code.fromAsset(path.join(__dirname, "../lambda", dir), {
+        exclude: ["__pycache__"],
+      }),
+    });
   }
 }

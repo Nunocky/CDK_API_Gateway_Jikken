@@ -10,32 +10,56 @@ beforeAll(() => {
   template = Template.fromStack(stack);
 });
 
-test('health 用の Lambda 関数が作られる', () => {
-  template.resourceCountIs('AWS::Lambda::Function', 1);
-  template.hasResourceProperties('AWS::Lambda::Function', {
+// PathPart からリソースの論理 ID を探す。
+function resourceIdOf(pathPart: string): string {
+  const ids = Object.keys(
+    template.findResources('AWS::ApiGateway::Resource', {
+      Properties: { PathPart: pathPart },
+    }),
+  );
+  expect(ids).toHaveLength(1);
+  return ids[0];
+}
+
+test('Python の Lambda 関数が2つ作られる', () => {
+  template.resourceCountIs('AWS::Lambda::Function', 2);
+  template.allResourcesProperties('AWS::Lambda::Function', {
     Handler: 'index.handler',
     Runtime: 'python3.14',
   });
 });
 
-test('REST API に /api/v1/health のリソースツリーがある', () => {
+test('REST API に /api/v1/health と /api/v1/hello のリソースツリーがある', () => {
   template.resourceCountIs('AWS::ApiGateway::RestApi', 1);
-  for (const pathPart of ['api', 'v1', 'health']) {
+  template.resourceCountIs('AWS::ApiGateway::Resource', 4);
+  const v1 = resourceIdOf('v1');
+  for (const pathPart of ['health', 'hello']) {
     template.hasResourceProperties('AWS::ApiGateway::Resource', {
       PathPart: pathPart,
+      ParentId: { Ref: v1 },
     });
   }
 });
 
-test('GET /api/v1/health は認証なしで Lambda プロキシ統合', () => {
-  template.hasResourceProperties('AWS::ApiGateway::Method', {
-    HttpMethod: 'GET',
-    AuthorizationType: 'NONE',
-    Integration: {
-      Type: 'AWS_PROXY',
-      IntegrationHttpMethod: 'POST', // Lambda の呼び出しは常に POST
+test.each([
+  ['health', 'HealthFunction'],
+  ['hello', 'HelloFunction'],
+])('GET /api/v1/%s は認証なしで %s へのプロキシ統合', (pathPart, functionId) => {
+  const methods = template.findResources('AWS::ApiGateway::Method', {
+    Properties: {
+      HttpMethod: 'GET',
+      ResourceId: { Ref: resourceIdOf(pathPart) },
+      AuthorizationType: 'NONE',
+      Integration: {
+        Type: 'AWS_PROXY',
+        IntegrationHttpMethod: 'POST', // Lambda の呼び出しは常に POST
+      },
     },
   });
+  expect(Object.keys(methods)).toHaveLength(1);
+  // 統合先の URI が正しい関数を参照している(論理 ID は "<id><ハッシュ>")。
+  const uri = JSON.stringify(Object.values(methods)[0].Properties.Integration.Uri);
+  expect(uri).toMatch(new RegExp(`"${functionId}[0-9A-F]{8}"`));
 });
 
 test('API Gateway から Lambda を呼ぶ権限が付く', () => {
