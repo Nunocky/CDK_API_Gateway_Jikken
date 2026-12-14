@@ -1,14 +1,45 @@
-# Welcome to your CDK TypeScript project
+# API Gatewayの学習
 
-This is a blank project for CDK development with TypeScript.
+CDKで API Gateway を構築する。APIは lambdaで実装する。
 
-The `cdk.json` file tells the CDK Toolkit how to execute your app.
+## セキュリティ
 
-## Useful commands
+初期バージョンは OPEN。あとで Cognitoを使ったOIDC認証を追加する。
 
-* `npm run build`   type-check the project
-* `npm run watch`   watch for changes and type-check
-* `npm run test`    perform the jest unit tests
-* `npx cdk deploy`  deploy this stack to your default AWS account/region
-* `npx cdk diff`    compare deployed stack with current state
-* `npx cdk synth`   emits the synthesized CloudFormation template
+## API
+
+### /api/v1/health
+
+GETメソッド。JSON形式で"OK"を返す。
+
+### /api/v1/hello
+
+GETメソッド。JSON形式で"Hello, World!"を返す。
+
+### /api/v1/sum
+
+POSTメソッド。2つの数を受け取り、その合計を JSON形式で返す。引数の数が足りないときはエラー(400)を返す。
+
+リクエスト例
+```json
+{
+  "a": 1,
+  "b": 2
+}
+```
+
+レスポンス例
+```json
+{
+  "sum": 3
+}
+```
+
+エラー例
+
+```json
+{
+  "code": 400,
+  "error": "INVALID ARGUMENT"
+}
+```
