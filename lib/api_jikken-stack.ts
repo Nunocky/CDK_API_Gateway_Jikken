@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import * as cdk from "aws-cdk-lib/core";
 import * as apigateway from "aws-cdk-lib/aws-apigateway";
+import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { Construct } from "constructs";
 
@@ -23,15 +24,61 @@ export class ApiJikkenStack extends cdk.Stack {
       deployOptions: { stageName: "prod" }, // 既定値
     });
 
+    // Step 7: Cognito によるユーザー管理と認証。
+    // ユーザーは管理者がコンソールで作成し、email とパスワードでサインインする。
+    const userPool = new cognito.UserPool(this, "UserPool", {
+      userPoolName: "api-jikken-users",
+      selfSignUpEnabled: false, // 既定値。ユーザーを作れるのは管理者だけ
+      signInAliases: { email: true }, // email でサインインする(作成後は変更できない)
+      signInCaseSensitive: false, // email の大文字・小文字を区別しない(作成後は変更できない)
+      // 学習用なので、スタック削除時にユーザープールも削除する(既定は RETAIN で残る)。
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // アプリ(今は curl、あとでモバイル/Web)がサインインに使うクライアント。
+    // モバイル/ブラウザではシークレットを安全に持てないので、シークレットなし(パブリッククライアント)。
+    const userPoolClient = userPool.addClient("AppClient", {
+      generateSecret: false, // 既定値
+      authFlows: {
+        userPassword: true, // USER_PASSWORD_AUTH: CLI で email とパスワードからトークンを取る
+        userSrp: true, // USER_SRP_AUTH: パスワードを送らない方式。Amplify などの SDK が使う
+      },
+    });
+
+    // ID トークン(JWT)を検証するオーソライザー。
+    // メソッドに authorizationScopes を指定しない間は ID トークンを受け付ける。
+    const authorizer = new apigateway.CognitoUserPoolsAuthorizer(this, "Authorizer", {
+      cognitoUserPools: [userPool],
+    });
+    const requireAuth: apigateway.MethodOptions = {
+      authorizer,
+      authorizationType: apigateway.AuthorizationType.COGNITO,
+    };
+
+    // 認証に失敗したとき(トークンなし、不正、期限切れ)のレスポンスを他の API と同じ形にする。
+    // Gateway Response は API Gateway が Lambda を呼ばずに返すエラー。
+    api.addGatewayResponse("Unauthorized", {
+      type: apigateway.ResponseType.UNAUTHORIZED,
+      statusCode: "401",
+      templates: {
+        "application/json": '{"status": 401, "message": "UNAUTHORIZED"}',
+      },
+    });
+
     // リソースツリー: / → /api → /api/v1 → /api/v1/{health,hello,sum}
     const v1 = api.root.addResource("api").addResource("v1");
 
     // LambdaIntegration は既定で Lambda プロキシ統合(AWS_PROXY)。
     // API Gateway から Lambda を呼ぶ権限(AWS::Lambda::Permission)も自動で追加される。
+    // health は監視用なので認証なし。
     v1.addResource("health").addMethod("GET", new apigateway.LambdaIntegration(healthFunction));
-    v1.addResource("hello").addMethod("GET", new apigateway.LambdaIntegration(helloFunction));
+    v1.addResource("hello").addMethod("GET", new apigateway.LambdaIntegration(helloFunction), requireAuth);
     // 入力チェックは Lambda 側で行う(lambda/sum/index.py)。
-    v1.addResource("sum").addMethod("POST", new apigateway.LambdaIntegration(sumFunction));
+    v1.addResource("sum").addMethod("POST", new apigateway.LambdaIntegration(sumFunction), requireAuth);
+
+    // サインインに必要な ID を出力する(デプロイ時に表示される)。
+    new cdk.CfnOutput(this, "UserPoolId", { value: userPool.userPoolId });
+    new cdk.CfnOutput(this, "UserPoolClientId", { value: userPoolClient.userPoolClientId });
   }
 
   // lambda/<dir>/index.py の handler を実行する Python の Lambda を作る。

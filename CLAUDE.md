@@ -14,7 +14,7 @@ A learning project ("API Gateway の学習"): build an API Gateway REST API with
 | `/api/v1/hello` | GET | `{"status":200,"message":"Hello, World!"}` |
 | `/api/v1/sum` | POST | body `{"a":1,"b":2}` → `{"sum":3}`; missing arguments → 400 `{"status":400,"message":"INVALID ARGUMENT"}` |
 
-Security: the first version has no auth (open). OIDC auth through Cognito comes later, so keep the API structure easy to put an authorizer on.
+Security: a Cognito user pool (email + password, users created by an admin in the console) issues JWTs, and a `CognitoUserPoolsAuthorizer` checks the ID token on `hello` and `sum`; `health` stays open for monitoring. Auth failures return 401 `{"status":401,"message":"UNAUTHORIZED"}` through a Gateway Response. Mobile and web apps (OAuth with access tokens and scopes) come later.
 
 Current state: the stack in `lib/api_jikken-stack.ts` and the test in `test/api_jikken.test.ts` are still the empty `cdk init` scaffold. No Lambda handler code exists yet.
 
