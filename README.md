@@ -36,6 +36,15 @@ GETメソッド。JSON形式でステータスとメッセージを返す。
 
 POSTメソッド。2つの数を受け取り、その合計を JSON形式で返す。引数の数が足りないときはエラー(400)を返す。
 
+入力の扱い(チェックは Lambda で行う):
+
+- `a` と `b` は必須。どちらかがないときは 400
+- 数値でないとき(文字列、`null`、`true`/`false`、配列、オブジェクト)は 400
+- 小数は、足す前にそれぞれ整数に四捨五入する(0.5 は 0 から遠い方へ。例: `2.5` → `3`、`-0.5` → `-1`)
+- 絶対値が 10^15 を超えるとき、`NaN`・`Infinity` のときは 400
+- 余分な項目は無視する
+- body が空、JSON として不正、オブジェクトでないときは 400
+
 リクエスト例
 ```json
 {
@@ -67,6 +76,7 @@ POSTメソッド。2つの数を受け取り、その合計を JSON形式で返�
 | `lib/api_jikken-stack.ts` | スタック定義(Lambda と API Gateway) |
 | `lambda/<関数名>/index.py` | Lambda のハンドラ(Python 3.14)。関数ごとにディレクトリを分ける |
 | `test/api_jikken.test.ts` | スタックのテスト(生成される CloudFormation テンプレートを検証) |
+| `test/lambda/test_*.py` | Lambda ハンドラの単体テスト(Python 標準の unittest) |
 
 API Gateway は REST API で、ステージは `prod`。Lambda はプロキシ統合でつなぐ。
 
@@ -83,7 +93,7 @@ API Gateway は REST API で、ステージは `prod`。Lambda はプロキシ�
 ```sh
 npm install
 
-# 型チェックとテスト
+# 型チェックとテスト(npm test はスタックのテストと Lambda の単体テストの両方を実行する)
 npm run build
 npm test
 
@@ -123,6 +133,10 @@ curl -i "${URL}api/v1/health"
 # HTTP/2 200
 # content-type: application/json
 # {"status": 200, "message": "OK"}
+
+curl -i -X POST -H 'Content-Type: application/json' -d '{"a": 1, "b": 2}' "${URL}api/v1/sum"
+# HTTP/2 200
+# {"sum": 3}
 ```
 
 `URL` の末尾は `/` なので、パスは `api/...` から続ける。

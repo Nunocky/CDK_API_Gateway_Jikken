@@ -21,19 +21,19 @@ function resourceIdOf(pathPart: string): string {
   return ids[0];
 }
 
-test('Python の Lambda 関数が2つ作られる', () => {
-  template.resourceCountIs('AWS::Lambda::Function', 2);
+test('Python の Lambda 関数が3つ作られる', () => {
+  template.resourceCountIs('AWS::Lambda::Function', 3);
   template.allResourcesProperties('AWS::Lambda::Function', {
     Handler: 'index.handler',
     Runtime: 'python3.14',
   });
 });
 
-test('REST API に /api/v1/health と /api/v1/hello のリソースツリーがある', () => {
+test('REST API に /api/v1/{health,hello,sum} のリソースツリーがある', () => {
   template.resourceCountIs('AWS::ApiGateway::RestApi', 1);
-  template.resourceCountIs('AWS::ApiGateway::Resource', 4);
+  template.resourceCountIs('AWS::ApiGateway::Resource', 5);
   const v1 = resourceIdOf('v1');
-  for (const pathPart of ['health', 'hello']) {
+  for (const pathPart of ['health', 'hello', 'sum']) {
     template.hasResourceProperties('AWS::ApiGateway::Resource', {
       PathPart: pathPart,
       ParentId: { Ref: v1 },
@@ -42,12 +42,13 @@ test('REST API に /api/v1/health と /api/v1/hello のリソースツリーが�
 });
 
 test.each([
-  ['health', 'HealthFunction'],
-  ['hello', 'HelloFunction'],
-])('GET /api/v1/%s は認証なしで %s へのプロキシ統合', (pathPart, functionId) => {
+  ['GET', 'health', 'HealthFunction'],
+  ['GET', 'hello', 'HelloFunction'],
+  ['POST', 'sum', 'SumFunction'],
+])('%s /api/v1/%s は認証なしで %s へのプロキシ統合', (httpMethod, pathPart, functionId) => {
   const methods = template.findResources('AWS::ApiGateway::Method', {
     Properties: {
-      HttpMethod: 'GET',
+      HttpMethod: httpMethod,
       ResourceId: { Ref: resourceIdOf(pathPart) },
       AuthorizationType: 'NONE',
       Integration: {

@@ -11,6 +11,7 @@ export class ApiJikkenStack extends cdk.Stack {
     // Step 1: 各エンドポイント用の Lambda (Python)。
     const healthFunction = this.pythonFunction("HealthFunction", "health");
     const helloFunction = this.pythonFunction("HelloFunction", "hello");
+    const sumFunction = this.pythonFunction("SumFunction", "sum");
 
     // Step 2: REST API。
     // deploy: true で Deployment と Stage が作られ、URL が Output に出る。
@@ -22,13 +23,15 @@ export class ApiJikkenStack extends cdk.Stack {
       deployOptions: { stageName: "prod" }, // 既定値
     });
 
-    // リソースツリー: / → /api → /api/v1 → /api/v1/{health,hello}
+    // リソースツリー: / → /api → /api/v1 → /api/v1/{health,hello,sum}
     const v1 = api.root.addResource("api").addResource("v1");
 
     // LambdaIntegration は既定で Lambda プロキシ統合(AWS_PROXY)。
     // API Gateway から Lambda を呼ぶ権限(AWS::Lambda::Permission)も自動で追加される。
     v1.addResource("health").addMethod("GET", new apigateway.LambdaIntegration(healthFunction));
     v1.addResource("hello").addMethod("GET", new apigateway.LambdaIntegration(helloFunction));
+    // 入力チェックは Lambda 側で行う(lambda/sum/index.py)。
+    v1.addResource("sum").addMethod("POST", new apigateway.LambdaIntegration(sumFunction));
   }
 
   // lambda/<dir>/index.py の handler を実行する Python の Lambda を作る。
