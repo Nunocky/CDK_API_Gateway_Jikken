@@ -10,9 +10,9 @@ A learning project ("API Gateway の学習"): build an API Gateway REST API with
 
 | Path | Method | Behavior |
 | --- | --- | --- |
-| `/api/v1/health` | GET | JSON `"OK"` |
-| `/api/v1/hello` | GET | JSON `"Hello, World!"` |
-| `/api/v1/sum` | POST | body `{"a":1,"b":2}` → `{"sum":3}`; missing arguments → 400 `{"code":400,"error":"INVALID ARGUMENT"}` |
+| `/api/v1/health` | GET | `{"status":200,"message":"OK"}` |
+| `/api/v1/hello` | GET | `{"status":200,"message":"Hello, World!"}` |
+| `/api/v1/sum` | POST | body `{"a":1,"b":2}` → `{"sum":3}`; missing arguments → 400 `{"status":400,"message":"INVALID ARGUMENT"}` |
 
 Security: the first version has no auth (open). OIDC auth through Cognito comes later, so keep the API structure easy to put an authorizer on.
 
